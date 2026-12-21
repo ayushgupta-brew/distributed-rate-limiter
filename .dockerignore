@@ -1,0 +1,7 @@
+# The Docker build copies the whole repo, so keep out anything that is big or machine-specific.
+# Most important: target/ folders. A jar built on Windows must not leak into the image build.
+**/target
+.git
+.idea
+*.iml
+**/node_modules

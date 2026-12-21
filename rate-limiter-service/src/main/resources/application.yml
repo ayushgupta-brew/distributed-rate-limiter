@@ -1,0 +1,43 @@
+server:
+  port: 8080
+  # On shutdown, finish the requests already running before stopping.
+  # Useful with 3 copies: you can restart one without dropping its in-flight requests.
+  shutdown: graceful
+
+spring:
+  application:
+    name: rate-limiter-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+# Read by RedisConfig. REDIS_HOST is set by docker-compose; on your laptop it falls back to localhost.
+# There is no pool size: Lettuce shares one connection between all threads.
+redis:
+  host: ${REDIS_HOST:localhost}
+  port: 6379
+
+# Read by RateLimitProperties.
+ratelimit:
+  # Used for any client that has no rule stored in Redis.
+  default-rule:
+    algorithm: TOKEN_BUCKET    # FIXED_WINDOW | TOKEN_BUCKET | SLIDING_WINDOW
+    limit: 100                 # bucket size, or max requests per window
+    window-seconds: 60
+    refill-per-second: 0       # 0 = refill "limit" tokens every "window-seconds"
+  # What to do when Redis is down or too slow:
+  #   true  = let requests through (API stays up, but limits stop working)
+  #   false = answer 503 (limits are never bypassed, but the API goes down with Redis)
+  fail-open: true
+  # Required header X-Admin-Key for every /admin call. "change-me" prints a warning at startup.
+  # An empty value switches the admin API off completely.
+  admin-key: ${ADMIN_KEY:change-me}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    tags:
+      # Added to every Prometheus metric, so Grafana can tell this app from the ai-analyzer.
+      application: ${spring.application.name}
