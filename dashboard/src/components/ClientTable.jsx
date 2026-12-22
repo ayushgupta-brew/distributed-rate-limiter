@@ -1,44 +1,99 @@
+import { useMemo, useState } from 'react';
+
+const ALGO_CLASS = {
+    FIXED_WINDOW: 'fixed',
+    TOKEN_BUCKET: 'token',
+    SLIDING_WINDOW: 'sliding',
+};
+
 export default function ClientTable({ clients }) {
+    const [query, setQuery] = useState('');
+    const [sort, setSort] = useState({ key: 'total', dir: 'desc' });
+
+    const rows = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        const filtered = q
+            ? clients.filter((c) =>
+                c.client.toLowerCase().includes(q) ||
+                c.rule.algorithm.toLowerCase().includes(q))
+            : clients;
+
+        const sorted = [...filtered].sort((a, b) => {
+            const get = (c) => {
+                switch (sort.key) {
+                    case 'client': return c.client;
+                    case 'allowed': return c.allowed;
+                    case 'rejected': return c.rejected;
+                    case 'rate': return c.rejectionPercent;
+                    case 'algorithm': return c.rule.algorithm;
+                    case 'limit': return c.rule.limit;
+                    default: return c.allowed + c.rejected;
+                }
+            };
+            const av = get(a), bv = get(b);
+            if (typeof av === 'string') return sort.dir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
+            return sort.dir === 'asc' ? av - bv : bv - av;
+        });
+        return sorted;
+    }, [clients, query, sort]);
+
+    function toggleSort(key) {
+        setSort((s) => ({ key, dir: s.key === key && s.dir === 'desc' ? 'asc' : 'desc' }));
+    }
+
     return (
-        <section style={box}>
-            <h2 style={h2}>Busiest clients (last 15 min)</h2>
+        <div className="card">
+            <div className="card-head">
+                <h2 className="card-title">Busiest clients</h2>
+                <input
+                    className="search"
+                    placeholder="Filter by client or algorithm…"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                />
+            </div>
+
             {clients.length === 0 ? (
-                <p style={{ color: '#666' }}>No traffic yet.</p>
+                <div className="empty">No traffic yet. Send a request to /api/ping to see it here.</div>
             ) : (
                 <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+                    <table>
                         <thead>
-                        <tr style={{ textAlign: 'left', borderBottom: '1px solid #e0e0e0' }}>
-                            <th style={th}>Client</th>
-                            <th style={th}>Allowed</th>
-                            <th style={th}>Rejected</th>
-                            <th style={th}>Rejection %</th>
-                            <th style={th}>Algorithm</th>
-                            <th style={th}>Limit</th>
-                            <th style={th}>Window (s)</th>
+                        <tr>
+                            <th onClick={() => toggleSort('client')}>Client</th>
+                            <th onClick={() => toggleSort('allowed')}>Allowed</th>
+                            <th onClick={() => toggleSort('rejected')}>Rejected</th>
+                            <th onClick={() => toggleSort('rate')}>Rejection %</th>
+                            <th onClick={() => toggleSort('algorithm')}>Algorithm</th>
+                            <th onClick={() => toggleSort('limit')}>Limit</th>
+                            <th>Window</th>
                         </tr>
                         </thead>
                         <tbody>
-                        {clients.map((c) => (
-                            <tr key={c.client} style={{ borderBottom: '1px solid #f0f0f0' }}>
-                                <td style={td}><code>{c.client}</code></td>
-                                <td style={td}>{c.allowed}</td>
-                                <td style={td}>{c.rejected}</td>
-                                <td style={td}>{c.rejectionPercent}%</td>
-                                <td style={td}>{c.rule.algorithm}</td>
-                                <td style={td}>{c.rule.limit}</td>
-                                <td style={td}>{c.rule.windowSeconds}</td>
+                        {rows.map((c) => (
+                            <tr key={c.client}>
+                                <td className="mono">{c.client}</td>
+                                <td>{c.allowed}</td>
+                                <td>{c.rejected}</td>
+                                <td>
+                    <span className="rate-bar">
+                      <span style={{ width: `${Math.min(100, c.rejectionPercent)}%` }} />
+                    </span>
+                                    {c.rejectionPercent}%
+                                </td>
+                                <td>
+                    <span className={`badge ${ALGO_CLASS[c.rule.algorithm] || 'fixed'}`}>
+                      {c.rule.algorithm.replace('_WINDOW', '').replace('_BUCKET', ' bucket')}
+                    </span>
+                                </td>
+                                <td>{c.rule.limit}</td>
+                                <td>{c.rule.windowSeconds}s</td>
                             </tr>
                         ))}
                         </tbody>
                     </table>
                 </div>
             )}
-        </section>
+        </div>
     );
 }
-
-const box = { border: '1px solid #e0e0e0', borderRadius: 8, padding: 16, marginBottom: 16 };
-const h2 = { marginTop: 0, fontSize: 16 };
-const th = { padding: '6px 8px', fontWeight: 600, color: '#555' };
-const td = { padding: '6px 8px' };

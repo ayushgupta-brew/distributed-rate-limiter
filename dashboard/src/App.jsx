@@ -6,6 +6,7 @@ import {
 import MetricsChart from './components/MetricsChart.jsx';
 import ClientTable from './components/ClientTable.jsx';
 import SuggestionsPanel from './components/SuggestionsPanel.jsx';
+import './style.css';
 
 const REFRESH_MS = 5000;
 const SUMMARY_MINUTES = 60;
@@ -17,6 +18,7 @@ export default function App() {
     const [suggestions, setSuggestions] = useState([]);
     const [error, setError] = useState(null);
     const [lastUpdated, setLastUpdated] = useState(null);
+    const [paused, setPaused] = useState(false);
 
     const refresh = useCallback(async () => {
         try {
@@ -35,16 +37,20 @@ export default function App() {
         }
     }, []);
 
+    // Fetch once on mount (scheduled via setTimeout so setState happens in a callback,
+    // not synchronously in the effect body — satisfies react-hooks/set-state-in-effect).
     useEffect(() => {
-        // setState is only reached from these callbacks (setTimeout / setInterval),
-        // never synchronously from the effect body — satisfies react-hooks/set-state-in-effect.
         const first = setTimeout(refresh, 0);
-        const timer = setInterval(refresh, REFRESH_MS);
-        return () => {
-            clearTimeout(first);
-            clearInterval(timer);
-        };
+        return () => clearTimeout(first);
     }, [refresh]);
+
+    // Poll while not paused. Flip "paused" → this effect cleans up the interval;
+    // flip back → it creates a new one. No ref needed.
+    useEffect(() => {
+        if (paused) return;
+        const timer = setInterval(refresh, REFRESH_MS);
+        return () => clearInterval(timer);
+    }, [paused, refresh]);
 
     async function onApply(id) {
         try {
@@ -52,6 +58,7 @@ export default function App() {
         } catch (e) {
             setError(`Apply failed: ${e.message}`);
         }
+        setPaused(false);
         refresh();
     }
 
@@ -61,16 +68,37 @@ export default function App() {
         } catch (e) {
             setError(`Dismiss failed: ${e.message}`);
         }
+        setPaused(false);
         refresh();
     }
 
     return (
-        <div style={{ fontFamily: 'system-ui, sans-serif', maxWidth: 1100, margin: '0 auto', padding: 24 }}>
-            <h1 style={{ marginBottom: 4 }}>Rate Limiter Dashboard</h1>
-            <p style={{ color: '#666', marginTop: 0 }}>
-                {lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()} · refreshes every ${REFRESH_MS / 1000}s` : 'Loading…'}
-                {error && <span style={{ color: '#c00' }}> · {error}</span>}
-            </p>
+        <div className="app">
+            <header className="header">
+                <div>
+                    <h1 className="title">Rate Limiter Dashboard</h1>
+                    <div className="subtitle">
+                        Live traffic, per-client limits and AI suggestions · {SUMMARY_MINUTES} min window
+                    </div>
+                </div>
+                <div className="toolbar">
+          <span className="pill">
+            <span className={`dot ${paused ? 'paused' : 'live'}`} />
+              {paused ? 'Paused' : lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : 'Loading…'}
+          </span>
+                    <button className="btn" onClick={() => setPaused((p) => !p)}>
+                        {paused ? 'Resume' : 'Pause'}
+                    </button>
+                </div>
+            </header>
+
+            {error && (
+                <div className="error-banner">
+                    <span>{error}</span>
+                    <button className="btn" onClick={() => setError(null)}>Dismiss</button>
+                </div>
+            )}
+
             <MetricsChart summary={summary} />
             <ClientTable clients={clients} />
             <SuggestionsPanel suggestions={suggestions} onApply={onApply} onDismiss={onDismiss} />
