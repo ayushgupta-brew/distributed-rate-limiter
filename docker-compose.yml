@@ -53,6 +53,16 @@ services:
       service:
         condition: service_healthy
 
+  dashboard:
+    build:
+      context: ./dashboard
+      args:
+        VITE_ADMIN_KEY: ${ADMIN_KEY:-change-me}    # same key as the backend — never drifts
+    ports:
+      - "3000:80"                                   # open http://localhost:3000
+    depends_on:
+      - nginx                                       # internal hostname "nginx:80" must resolve
+
   # AI analyzer:   <- add when the ai-analyzer module exists
 
 volumes:
